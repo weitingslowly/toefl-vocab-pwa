@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TOEFL 學科單字儀表板</title>
+
+  <!-- iOS PWA Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TOEFL單字" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="loading-screen">
+      <div class="loading-card">
+        <div class="loading-logo">TV</div>
+        <div class="loading-title">TOEFL 學科單字儀表板</div>
+        <div class="loading-sub">正在載入 35 學科 · 1,380 筆單字庫...</div>
+      </div>
+    </div>
+
+    <!-- Main Tab Views -->
+    <main id="main-views" class="main-views hidden">
+      <!-- TAB 1: DASHBOARD (Style C) -->
+      <section id="view-dashboard" class="tab-view active" aria-label="儀表板">
+        <header class="dash-header">
+          <div class="dash-header-top">
+            <div>
+              <div class="dash-eyebrow">TOEFL KMF · 35 學科</div>
+              <h1 class="dash-title">記憶曲線儀表板</h1>
+            </div>
+            <div class="header-actions">
+              <span class="sm2-badge">SM-2</span>
+              <button id="btn-theme-toggle" class="icon-btn-dark" aria-label="切換深淺色" title="切換深淺色">◐</button>
+              <button id="btn-open-settings" class="icon-btn-dark" aria-label="設定" title="設定與備份">⚙</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div id="kpi-new" class="kpi-num c-sky">0</div>
+              <div class="kpi-label">未學習新詞</div>
+            </div>
+            <div class="kpi-card">
+              <div id="kpi-due" class="kpi-num c-red">0</div>
+              <div class="kpi-label">到期複習</div>
+            </div>
+            <div class="kpi-card">
+              <div id="kpi-mastered" class="kpi-num c-green">0</div>
+              <div class="kpi-label">已熟記</div>
+            </div>
+          </div>
+
+          <div class="mastery-strip">
+            <div class="mastery-strip-top">
+              <span id="dash-streak-text">🔥 連續學習 0 天</span>
+              <span id="dash-progress-pct">總進度 0% (0 / 1380)</span>
+            </div>
+            <div class="mastery-track">
+              <div id="dash-progress-fill" class="mastery-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </header>
+
+        <div class="view-body">
+          <!-- Primary Quick Launch CTA -->
+          <button id="btn-quick-review" class="primary-cta">
+            <span id="btn-quick-review-title">開始今日刷題</span>
+            <span id="btn-quick-review-sub" class="primary-cta-sub">到期複習與新詞</span>
+          </button>
+
+          <!-- 3 Core Study Modes (3, 4, 5) -->
+          <div class="section-head">
+            <h2>快速進入模式</h2>
+            <span class="section-hint">錯題自動進錯題本</span>
+          </div>
+          <div class="mode-shortcut-grid">
+            <button class="mode-tile" data-quick-mode="quiz">
+              <div class="mode-tile-tag tag-blue">模式 3</div>
+              <div class="mode-tile-title">閱讀四選一</div>
+              <div class="mode-tile-desc">看英選中／中選英</div>
+            </button>
+            <button class="mode-tile" data-quick-mode="listen">
+              <div class="mode-tile-tag tag-indigo">模式 4</div>
+              <div class="mode-tile-title">聽力磨耳朵</div>
+              <div class="mode-tile-desc">聽音辨字＋連播</div>
+            </button>
+            <button class="mode-tile" data-quick-mode="cloze">
+              <div class="mode-tile-tag tag-purple">模式 5</div>
+              <div class="mode-tile-title">例句拼字</div>
+              <div class="mode-tile-desc">語境挖空填空</div>
+            </button>
+          </div>
+
+          <!-- 7-Day Activity Chart -->
+          <div class="panel-card">
+            <div class="panel-header">
+              <span class="panel-title">近 7 日刷詞量</span>
+              <span id="chart-today-badge" class="panel-accent">今日 +0 題</span>
+            </div>
+            <div id="seven-day-chart" class="bar-chart"></div>
+            <div class="chart-meta">
+              <span id="chart-accuracy">累積正確率 —</span>
+              <span id="chart-wrong-count">錯題本 0 詞</span>
+            </div>
+          </div>
+
+          <!-- Priority Decks -->
+          <div class="section-head">
+            <h2>重點學科牌組</h2>
+            <button id="btn-see-all-subjects" class="link-btn">全部 35 科 →</button>
+          </div>
+          <div class="panel-card deck-card">
+            <div class="deck-legend">
+              <span>學科</span>
+              <span class="counts-legend">
+                <span class="c-blue">新</span>
+                <span class="c-red">複</span>
+                <span class="c-green">熟</span>
+              </span>
+            </div>
+            <div id="dash-deck-list" class="deck-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SUBJECTS (35 Decks) -->
+      <section id="view-subjects" class="tab-view" aria-label="學科分類">
+        <header class="sub-header">
+          <div class="sub-header-row">
+            <div>
+              <h1 class="sub-title">35 個托福學科</h1>
+              <div class="sub-subtitle">點擊學科立即選擇模式 3 / 4 / 5 開刷</div>
+            </div>
+            <select id="subject-sort" class="compact-select" aria-label="排序方式">
+              <option value="num">預設排序</option>
+              <option value="due">到期最多</option>
+              <option value="low">熟練度低→高</option>
+              <option value="high">熟練度高→低</option>
+            </select>
+          </div>
+          <div class="search-wrap">
+            <input id="subject-search" type="search" class="search-input" placeholder="搜尋學科（如：地理、天文、法律、物理）..." />
+          </div>
+        </header>
+        <div class="view-body">
+          <div class="panel-card deck-card">
+            <div class="deck-legend">
+              <span>學科牌組</span>
+              <span class="counts-legend">
+                <span class="c-blue">新詞</span>
+                <span class="c-red">到期</span>
+                <span class="c-green">熟記</span>
+              </span>
+            </div>
+            <div id="all-subjects-list" class="deck-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PRACTICE CONFIG (Modes 3, 4, 5 Hub) -->
+      <section id="view-practice" class="tab-view" aria-label="刷題模式">
+        <header class="sub-header">
+          <h1 class="sub-title">刷題與聽力設定</h1>
+          <div class="sub-subtitle">自由組合模式、學科範圍與題數</div>
+        </header>
+        <div class="view-body">
+          <div class="panel-card form-card">
+            <div class="form-label">1. 選擇練習模式</div>
+            <div class="mode-picker" id="practice-mode-picker">
+              <button class="mode-pick-btn active" data-mode="quiz">
+                <span class="mp-badge tag-blue">模式 3</span>
+                <strong>托福閱讀四選一</strong>
+                <small>訓練看到單字秒反應釋義</small>
+              </button>
+              <button class="mode-pick-btn" data-mode="listen">
+                <span class="mp-badge tag-indigo">模式 4A</span>
+                <strong>聽力辨字測驗</strong>
+                <small>聽美／英發音盲選釋義</small>
+              </button>
+              <button class="mode-pick-btn" data-mode="playlist">
+                <span class="mp-badge tag-teal">模式 4B</span>
+                <strong>磨耳朵自動連播</strong>
+                <small>免動手循環播放英文＋中文</small>
+              </button>
+              <button class="mode-pick-btn" data-mode="cloze">
+                <span class="mp-badge tag-purple">模式 5</span>
+                <strong>例句挖空拼字</strong>
+                <small>用托福語境例句拼寫單字</small>
+              </button>
+            </div>
+
+            <!-- Direction Option (Only for Mode 3) -->
+            <div id="quiz-direction-group" class="form-group">
+              <div class="form-label">測驗方向（模式 3）</div>
+              <div class="segmented" id="quiz-direction-seg">
+                <button class="seg-btn active" data-dir="en2zh">看英文選中文</button>
+                <button class="seg-btn" data-dir="zh2en">看中文選英文</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="form-label">2. 選擇出題範圍</div>
+              <select id="practice-scope" class="full-select">
+                <option value="smart">智慧混合（優先到期複習＋新詞）</option>
+                <option value="due">僅到期複習（SM-2）</option>
+                <option value="wrong">錯題本專攻</option>
+                <option value="starred">已收藏單字 ★</option>
+                <option value="all">全部 1,380 詞隨機</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="practice-count-group">
+              <div class="form-label">3. 本次題數</div>
+              <div class="pill-group" id="practice-count-pills">
+                <button class="pill-choice" data-count="10">10 題</button>
+                <button class="pill-choice active" data-count="20">20 題</button>
+                <button class="pill-choice" data-count="30">30 題</button>
+                <button class="pill-choice" data-count="50">50 題</button>
+                <button class="pill-choice" data-count="9999">全部</button>
+              </div>
+            </div>
+
+            <div id="practice-scope-info" class="scope-info">目前範圍符合條件：1,380 詞</div>
+
+            <button id="btn-start-practice" class="primary-cta">立即開始練習</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: VOCABULARY & WRONG BOOK -->
+      <section id="view-vocab" class="tab-view" aria-label="詞庫與錯題本">
+        <header class="sub-header">
+          <div class="sub-header-row">
+            <div>
+              <h1 class="sub-title">詞庫與錯題本</h1>
+              <div id="vocab-count-subtitle" class="sub-subtitle">共 1,380 筆單字</div>
+            </div>
+            <button id="btn-vocab-settings" class="compact-btn">⚙ 設定</button>
+          </div>
+          <div class="search-wrap">
+            <input id="vocab-search" type="search" class="search-input" placeholder="搜尋英文、中文釋義或學科..." />
+          </div>
+          <div class="filter-chips" id="vocab-filter-chips">
+            <button class="filter-chip active" data-filter="all">全部</button>
+            <button class="filter-chip" data-filter="wrong">錯題本 <span id="chip-wrong-n">0</span></button>
+            <button class="filter-chip" data-filter="starred">收藏 ★ <span id="chip-star-n">0</span></button>
+            <button class="filter-chip" data-filter="due">到期</button>
+            <button class="filter-chip" data-filter="mastered">已熟記</button>
+          </div>
+        </header>
+        <div class="view-body">
+          <div id="vocab-quick-action-bar" class="quick-bar hidden"></div>
+          <div id="vocab-list" class="vocab-list"></div>
+          <button id="btn-load-more-vocab" class="secondary-btn hidden">載入更多單字</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Bar -->
+    <nav id="tab-bar" class="tab-bar hidden" aria-label="主導覽">
+      <button class="tab-item active" data-tab="dashboard">
+        <span class="tab-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        </span>
+        <span>儀表板</span>
+      </button>
+      <button class="tab-item" data-tab="subjects">
+        <span class="tab-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </span>
+        <span>35學科</span>
+      </button>
+      <button class="tab-item" data-tab="practice">
+        <span class="tab-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </span>
+        <span>刷題</span>
+      </button>
+      <button class="tab-item" data-tab="vocab">
+        <span class="tab-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </span>
+        <span>詞庫</span>
+      </button>
+    </nav>
+
+    <!-- =====================================================
+         FULL-SCREEN STUDY OVERLAY (Modes 3, 4A, 4B, 5)
+         ===================================================== -->
+    <div id="study-overlay" class="study-overlay hidden" role="dialog" aria-modal="true">
+      <header class="study-topbar">
+        <button id="btn-exit-study" class="study-close-btn">✕ 結束</button>
+        <div class="study-top-center">
+          <div id="study-mode-title" class="study-mode-title">閱讀四選一</div>
+          <div id="study-counter" class="study-counter">1 / 20</div>
+        </div>
+        <div class="study-top-right">
+          <button id="btn-study-accent" class="accent-pill" title="切換美音／英音">US</button>
+          <button id="btn-study-star" class="star-btn" aria-label="收藏此單字">☆</button>
+        </div>
+      </header>
+      <div class="study-progress-track">
+        <div id="study-progress-fill" class="study-progress-fill" style="width: 0%"></div>
+      </div>
+
+      <!-- Mode 4 Sub-Tab Switcher (Only visible in Listening modes) -->
+      <div id="listen-mode-switch" class="listen-switch-wrap hidden">
+        <div class="segmented">
+          <button id="btn-switch-listen-quiz" class="seg-btn active">聽音辨字測驗</button>
+          <button id="btn-switch-listen-play" class="seg-btn">自動連播清單</button>
+        </div>
+      </div>
+
+      <div id="study-stage" class="study-stage"></div>
+    </div>
+
+    <!-- =====================================================
+         BOTTOM SHEET MODAL (Subject Actions / Word Detail / Settings)
+         ===================================================== -->
+    <div id="sheet-backdrop" class="sheet-backdrop hidden">
+      <div id="sheet-panel" class="sheet-panel" role="dialog" aria-modal="true">
+        <div class="sheet-handle"></div>
+        <div id="sheet-content" class="sheet-content"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

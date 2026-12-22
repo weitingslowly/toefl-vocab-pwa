@@ -121,6 +121,10 @@
     return !p || (p.reps === 0 && p.right === 0 && p.wrong === 0);
   }
 
+  function isLearning(p) {
+    return Boolean(p && !isNew(p) && !p.mastered);
+  }
+
   // Record answer result into SM-2 SRS + Daily Stats + Wrong Book
   function recordAnswer(wordId, isCorrect, usedHint = false) {
     const now = Date.now();
@@ -143,7 +147,7 @@
         if (p.inWrong && p.reps >= 2) p.inWrong = false;
       }
       p.due = now + p.interval * DAY_MS;
-      if (p.interval >= 6 || p.reps >= 3) {
+      if (p.interval >= 3 || p.reps >= 2) {
         p.mastered = true;
       }
     } else {
@@ -161,6 +165,23 @@
     state.daily[key].total += 1;
     if (isCorrect) state.daily[key].right += 1;
 
+    saveState();
+  }
+
+  // Record a word completed in Mode 4B auto-play listening
+  function recordPlaylistHeard(wordId) {
+    const now = Date.now();
+    const p = ensureProg(wordId);
+    p.lastSeen = now;
+    if (isNew(p)) {
+      p.reps = 1;
+      p.interval = 1;
+      p.due = now + DAY_MS;
+    }
+    const key = todayKey();
+    if (!state.daily[key]) state.daily[key] = { total: 0, right: 0 };
+    state.daily[key].total += 1;
+    state.daily[key].right += 1;
     saveState();
   }
 
@@ -359,6 +380,7 @@
   function computeOverviewStats() {
     const now = Date.now();
     let newCount = 0;
+    let learningCount = 0;
     let dueCount = 0;
     let masteredCount = 0;
     let wrongCount = 0;
@@ -367,11 +389,13 @@
     for (const w of DATA.words) {
       const p = getProg(w.id);
       if (isNew(p)) newCount++;
+      else if (!p.mastered) learningCount++;
       if (isDue(p, now)) dueCount++;
       if (p && p.mastered) masteredCount++;
       if (p && p.inWrong) wrongCount++;
       if (p && p.starred) starredCount++;
     }
+    const studiedCount = DATA.totalWords - newCount;
 
     // Compute streak
     let streak = 0;
@@ -397,6 +421,8 @@
 
     return {
       newCount,
+      learningCount,
+      studiedCount,
       dueCount,
       masteredCount,
       wrongCount,
@@ -409,24 +435,48 @@
 
   function computeCatStats(cat) {
     const now = Date.now();
-    let newC = 0, dueC = 0, mastC = 0;
+    let newC = 0, learnC = 0, dueC = 0, mastC = 0, lastSeen = 0;
     for (const id of cat.wordIds) {
       const p = getProg(id);
       if (isNew(p)) newC++;
+      else if (!p.mastered) learnC++;
       if (isDue(p, now)) dueC++;
       if (p && p.mastered) mastC++;
+      if (p && p.lastSeen > lastSeen) lastSeen = p.lastSeen;
     }
-    const pct = Math.round((mastC / cat.count) * 100);
-    return { newC, dueC, mastC, pct };
+    const studiedC = cat.count - newC;
+    const pct = Math.round((studiedC / cat.count) * 100);
+    const mastPct = Math.round((mastC / cat.count) * 100);
+    return { newC, learnC, dueC, mastC, studiedC, pct, mastPct, lastSeen };
   }
 
-  function getWordsForScope(scope) {
+  function getWordsForScope(scope, mode = 'quiz') {
     const now = Date.now();
     if (scope.startsWith('cat:')) {
       const catId = Number(scope.slice(4));
       const cat = CATS_BY_ID.get(catId);
       if (!cat) return [];
-      return cat.wordIds.map((id) => WORDS_BY_ID.get(id)).filter(Boolean);
+      const allInCat = cat.wordIds.map((id) => WORDS_BY_ID.get(id)).filter(Boolean);
+      if (mode === 'playlist') return allInCat;
+      // Prioritize: due -> wrong -> unlearned new -> learning -> mastered
+      const due = allInCat.filter((w) => isDue(getProg(w.id), now));
+      const wrong = allInCat.filter((w) => {
+        const p = getProg(w.id);
+        return p && p.inWrong && !isDue(p, now);
+      });
+      const fresh = allInCat.filter((w) => isNew(getProg(w.id)));
+      const learning = allInCat.filter((w) => {
+        const p = getProg(w.id);
+        return isLearning(p) && !isDue(p, now) && !p.inWrong;
+      });
+      const mastered = allInCat.filter((w) => {
+        const p = getProg(w.id);
+        return p && p.mastered && !isDue(p, now) && !p.inWrong;
+      });
+      return [...shuffle(due), ...shuffle(wrong), ...shuffle(fresh), ...shuffle(learning), ...shuffle(mastered)];
+    }
+    if (scope === 'learning') {
+      return DATA.words.filter((w) => isLearning(getProg(w.id)));
     }
     if (scope === 'due') {
       return DATA.words.filter((w) => isDue(getProg(w.id), now));
@@ -494,13 +544,16 @@
   function renderDashboard() {
     const s = computeOverviewStats();
     document.getElementById('kpi-new').textContent = s.newCount;
+    document.getElementById('kpi-learning').textContent = s.learningCount;
     document.getElementById('kpi-due').textContent = s.dueCount;
     document.getElementById('kpi-mastered').textContent = s.masteredCount;
 
-    const pct = Math.round((s.masteredCount / DATA.totalWords) * 100);
+    const studiedPct = Math.round((s.studiedCount / DATA.totalWords) * 100);
+    const mastPct = Math.round((s.masteredCount / DATA.totalWords) * 100);
     document.getElementById('dash-streak-text').textContent = `🔥 連續學習 ${s.streak} 天`;
-    document.getElementById('dash-progress-pct').textContent = `總熟記 ${pct}% (${s.masteredCount} / ${DATA.totalWords})`;
-    document.getElementById('dash-progress-fill').style.width = `${pct}%`;
+    document.getElementById('dash-progress-pct').textContent = `已學 ${s.studiedCount} / ${DATA.totalWords}（${studiedPct}%）`;
+    document.getElementById('dash-studied-fill').style.width = `${studiedPct}%`;
+    document.getElementById('dash-progress-fill').style.width = `${mastPct}%`;
 
     // Primary CTA
     const ctaTitle = document.getElementById('btn-quick-review-title');
@@ -543,14 +596,15 @@
         </div>`;
     }).join('');
 
-    // Top 6 priority decks (due first, then in-progress, then first subjects)
+    // Top 6 priority decks (due first, then recently studied / in-progress, then first subjects)
     const rankedCats = DATA.categories
       .map((cat) => ({ cat, stats: computeCatStats(cat) }))
       .sort((a, b) => {
         if (b.stats.dueC !== a.stats.dueC) return b.stats.dueC - a.stats.dueC;
-        const aInProg = a.stats.mastC > 0 && a.stats.mastC < a.cat.count ? 1 : 0;
-        const bInProg = b.stats.mastC > 0 && b.stats.mastC < b.cat.count ? 1 : 0;
+        const aInProg = a.stats.studiedC > 0 && a.stats.mastC < a.cat.count ? 1 : 0;
+        const bInProg = b.stats.studiedC > 0 && b.stats.mastC < b.cat.count ? 1 : 0;
         if (bInProg !== aInProg) return bInProg - aInProg;
+        if (b.stats.lastSeen !== a.stats.lastSeen) return b.stats.lastSeen - a.stats.lastSeen;
         return a.cat.num - b.cat.num;
       })
       .slice(0, 6);
@@ -568,12 +622,16 @@
             <span class="deck-name">${escapeHtml(cat.name)}</span>
           </div>
           <div class="deck-meta">
-            <div class="deck-mini-bar"><div class="deck-mini-fill" style="width:${stats.pct}%"></div></div>
-            <span class="deck-pct">${stats.pct}% · ${cat.count}詞</span>
+            <div class="deck-mini-bar">
+              <div class="deck-mini-studied" style="width:${stats.pct}%"></div>
+              <div class="deck-mini-fill" style="width:${stats.mastPct}%"></div>
+            </div>
+            <span class="deck-pct">已學 ${stats.studiedC}/${cat.count} (${stats.pct}%)</span>
           </div>
         </div>
         <div class="deck-counts">
           <span class="c-blue">${stats.newC}</span>
+          <span class="c-amber">${stats.learnC}</span>
           <span class="c-red">${stats.dueC}</span>
           <span class="c-green">${stats.mastC}</span>
         </div>
@@ -649,12 +707,14 @@
   function renderVocabTab() {
     const now = Date.now();
     const s = computeOverviewStats();
+    document.getElementById('chip-learn-n').textContent = s.learningCount;
     document.getElementById('chip-wrong-n').textContent = s.wrongCount;
     document.getElementById('chip-star-n').textContent = s.starredCount;
 
     const q = vocabQuery.trim().toLowerCase();
     const filtered = DATA.words.filter((w) => {
       const p = getProg(w.id);
+      if (vocabFilter === 'learning' && !isLearning(p)) return false;
       if (vocabFilter === 'wrong' && !(p && p.inWrong)) return false;
       if (vocabFilter === 'starred' && !(p && p.starred)) return false;
       if (vocabFilter === 'due' && !isDue(p, now)) return false;
@@ -671,9 +731,9 @@
 
     document.getElementById('vocab-count-subtitle').textContent = `顯示 ${filtered.length} / ${DATA.totalWords} 筆單字`;
 
-    // Show quick action bar for Wrong Book or Starred
+    // Show quick action bar for Wrong Book, Learning, Starred, or Due
     const qbar = document.getElementById('vocab-quick-action-bar');
-    if ((vocabFilter === 'wrong' || vocabFilter === 'starred' || vocabFilter === 'due') && filtered.length > 0) {
+    if ((vocabFilter === 'learning' || vocabFilter === 'wrong' || vocabFilter === 'starred' || vocabFilter === 'due') && filtered.length > 0) {
       qbar.classList.remove('hidden');
       const scopeName = vocabFilter;
       qbar.innerHTML = `
@@ -694,6 +754,7 @@
         const p = getProg(w.id);
         const tags = [`<span class="mini-tag">${escapeHtml(w.catName)}</span>`];
         if (p && p.inWrong) tags.push(`<span class="mini-tag wrong">錯題 ×${p.wrong}</span>`);
+        else if (isLearning(p)) tags.push(`<span class="mini-tag learning">學習中</span>`);
         if (p && p.mastered) tags.push(`<span class="mini-tag mastered">已熟記</span>`);
         if (p && p.starred) tags.push(`<span class="mini-tag star">★ 收藏</span>`);
         return `
@@ -736,7 +797,7 @@
     const stats = computeCatStats(cat);
     openSheet(`
       <div class="sheet-title">${String(cat.num).padStart(2, '0')} ${escapeHtml(cat.name)}</div>
-      <div class="sheet-sub">共 ${cat.count} 個單字 · 新詞 ${stats.newC} · 到期 ${stats.dueC} · 已熟記 ${stats.mastC}（${stats.pct}%）</div>
+      <div class="sheet-sub">共 ${cat.count} 詞 · 新詞 ${stats.newC} · 學習中 ${stats.learnC} · 到期 ${stats.dueC} · 熟記 ${stats.mastC}（已學 ${stats.pct}%）</div>
       <div class="sheet-actions">
         <button class="sheet-action-btn" data-sheet-start="quiz" data-cat-id="${cat.id}">
           <span>📘 模式 3：閱讀四選一測驗</span><span class="c-blue">開始 →</span>
@@ -836,14 +897,14 @@
   // ---------- Study Session Launcher ----------
   function startStudySession({ mode, scope, count = 20, quizDir = 'en2zh', customWords = null }) {
     stopAllAudio();
-    let pool = customWords ? customWords.slice() : getWordsForScope(scope);
+    let pool = customWords ? customWords.slice() : getWordsForScope(scope, mode);
     if (!pool.length) {
       showToast('目前範圍沒有符合條件的單字');
       return;
     }
 
-    // For playlist or category order, preserve neat order unless random scope
-    if (mode !== 'playlist' && scope !== 'smart') {
+    // Preserve priority order for smart, category, and playlist scopes
+    if (mode !== 'playlist' && scope !== 'smart' && !scope.startsWith('cat:')) {
       pool = shuffle(pool);
     }
     const items = pool.slice(0, Math.min(pool.length, count));
@@ -1226,7 +1287,8 @@
       }
       if (!session || !session.playlistPlaying || myLoopId !== audioRunId) return;
 
-      // Mark as heard in daily activity (lightweight)
+      // Mark as heard in progress & daily activity
+      recordPlaylistHeard(w.id);
       const okNext = await waitMs(900, myLoopId);
       if (!okNext || !session || !session.playlistPlaying) return;
 

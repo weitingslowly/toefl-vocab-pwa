@@ -1,4 +1,4 @@
-const CACHE_NAME = 'toefl-vocab-pwa-v1';
+const CACHE_NAME = 'toefl-vocab-pwa-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -20,7 +20,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== 'toefl-vocab-audio-v1').map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -29,21 +29,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  // Same-origin app shell & data: Cache-first with background refresh
+  // Same-origin app shell & data: Network-first so updates apply immediately, fallback to cache offline
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then((cached) => {
-        const fetched = fetch(event.request)
-          .then((resp) => {
-            if (resp && resp.status === 200) {
-              const copy = resp.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-            }
-            return resp;
-          })
-          .catch(() => cached);
-        return cached || fetched;
-      })
+      fetch(event.request)
+        .then((resp) => {
+          if (resp && resp.status === 200) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(event.request))
     );
     return;
   }

@@ -206,29 +206,31 @@ button {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
   margin-bottom: 14px;
 }
 .kpi-card {
   background: var(--navy-card);
-  border-radius: 14px;
-  padding: 12px 8px;
+  border-radius: 13px;
+  padding: 10px 4px;
   text-align: center;
 }
 .kpi-num {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
 .kpi-label {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #94A3B8;
   margin-top: 3px;
   font-weight: 600;
 }
 .c-sky { color: var(--sky); }
+.c-amber-kpi { color: #FBBF24; }
+.c-amber { color: var(--amber); }
 .c-blue { color: var(--primary); }
 .c-red { color: var(--red-kpi); }
 .c-green { color: var(--green-kpi); }
@@ -246,14 +248,27 @@ button {
   margin-bottom: 6px;
 }
 .mastery-track {
+  position: relative;
   height: 7px;
   background: rgba(148, 163, 184, 0.22);
   border-radius: 999px;
   overflow: hidden;
 }
+.mastery-fill-studied {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #38BDF8;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
 .mastery-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #38BDF8, #4ADE80);
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #4ADE80;
   border-radius: 999px;
   transition: width 0.35s ease;
 }
@@ -460,7 +475,8 @@ button {
   font-weight: 700;
   color: var(--text-muted);
 }
-.counts-legend { display: flex; gap: 12px; }
+.counts-legend { display: flex; gap: 8px; }
+.counts-legend span { min-width: 22px; text-align: right; }
 .deck-list { display: flex; flex-direction: column; }
 .deck-row {
   width: 100%;
@@ -492,6 +508,7 @@ button {
   padding-left: 28px;
 }
 .deck-mini-bar {
+  position: relative;
   flex: 1;
   max-width: 110px;
   height: 5px;
@@ -499,8 +516,19 @@ button {
   border-radius: 999px;
   overflow: hidden;
 }
+.deck-mini-studied {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #38BDF8;
+  border-radius: 999px;
+}
 .deck-mini-fill {
-  height: 100%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   background: var(--green);
   border-radius: 999px;
 }
@@ -508,8 +536,8 @@ button {
 
 .deck-counts {
   display: flex;
-  gap: 10px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: 12.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -697,6 +725,7 @@ button {
   color: var(--text-muted);
 }
 .mini-tag.wrong { background: var(--red-soft); color: var(--red); }
+.mini-tag.learning { background: var(--amber-soft); color: var(--amber); }
 .mini-tag.mastered { background: var(--green-soft); color: var(--green); }
 .mini-tag.star { background: var(--amber-soft); color: var(--amber); }
 

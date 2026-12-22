@@ -49,7 +49,11 @@
           <div class="kpi-grid">
             <div class="kpi-card">
               <div id="kpi-new" class="kpi-num c-sky">0</div>
-              <div class="kpi-label">未學習新詞</div>
+              <div class="kpi-label">未學新詞</div>
+            </div>
+            <div class="kpi-card">
+              <div id="kpi-learning" class="kpi-num c-amber-kpi">0</div>
+              <div class="kpi-label">學習中</div>
             </div>
             <div class="kpi-card">
               <div id="kpi-due" class="kpi-num c-red">0</div>
@@ -64,9 +68,10 @@
           <div class="mastery-strip">
             <div class="mastery-strip-top">
               <span id="dash-streak-text">🔥 連續學習 0 天</span>
-              <span id="dash-progress-pct">總進度 0% (0 / 1380)</span>
+              <span id="dash-progress-pct">已學 0 / 1380（0%）</span>
             </div>
             <div class="mastery-track">
+              <div id="dash-studied-fill" class="mastery-fill-studied" style="width: 0%"></div>
               <div id="dash-progress-fill" class="mastery-fill" style="width: 0%"></div>
             </div>
           </div>
@@ -125,6 +130,7 @@
               <span>學科</span>
               <span class="counts-legend">
                 <span class="c-blue">新</span>
+                <span class="c-amber">學</span>
                 <span class="c-red">複</span>
                 <span class="c-green">熟</span>
               </span>
@@ -158,9 +164,10 @@
             <div class="deck-legend">
               <span>學科牌組</span>
               <span class="counts-legend">
-                <span class="c-blue">新詞</span>
-                <span class="c-red">到期</span>
-                <span class="c-green">熟記</span>
+                <span class="c-blue">新</span>
+                <span class="c-amber">學</span>
+                <span class="c-red">複</span>
+                <span class="c-green">熟</span>
               </span>
             </div>
             <div id="all-subjects-list" class="deck-list"></div>
@@ -253,6 +260,7 @@
           </div>
           <div class="filter-chips" id="vocab-filter-chips">
             <button class="filter-chip active" data-filter="all">全部</button>
+            <button class="filter-chip" data-filter="learning">學習中 <span id="chip-learn-n">0</span></button>
             <button class="filter-chip" data-filter="wrong">錯題本 <span id="chip-wrong-n">0</span></button>
             <button class="filter-chip" data-filter="starred">收藏 ★ <span id="chip-star-n">0</span></button>
             <button class="filter-chip" data-filter="due">到期</button>

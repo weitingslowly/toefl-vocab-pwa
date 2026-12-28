@@ -6,7 +6,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5';
+  const APP_VERSION = 'v6';
   const STORAGE_KEY = 'toefl_kmf_pwa_state_v1';
   const DAY_MS = 86400000;
 
@@ -52,6 +52,7 @@
         theme: 'light',       // 'light' | 'dark'
         autoPlayAudio: true,
         exampleRate: 0.95,    // 0.8 (慢速) | 0.95 (標準)
+        enVoiceURI: 'auto',   // 'auto' or specific SpeechSynthesisVoice.voiceURI
         playlistRate: 1.0,
         playlistPauseSec: 2.2,
         playlistSpeakZh: true,
@@ -273,6 +274,73 @@
     });
   }
 
+  let cachedVoices = [];
+  function loadVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    const list = window.speechSynthesis.getVoices() || [];
+    if (list.length) cachedVoices = list;
+    return cachedVoices;
+  }
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    try {
+      window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    } catch {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  }
+
+  function scoreVoice(v, targetLang) {
+    const name = (v.name || '').toLowerCase();
+    const uri = (v.voiceURI || '').toLowerCase();
+    const lang = (v.lang || '').toLowerCase().replace('_', '-');
+    const tgt = targetLang.toLowerCase().replace('_', '-');
+    let score = 0;
+
+    if (lang === tgt) score += 40;
+    else if (lang.startsWith(tgt.split('-')[0])) score += 10;
+    else return -999;
+
+    if (name.includes('premium') || uri.includes('premium')) score += 120;
+    if (name.includes('enhanced') || uri.includes('enhanced')) score += 85;
+    if (name.includes('siri') || uri.includes('siri')) score += 75;
+    if (/\bzoe\b/.test(name) || uri.includes('.zoe')) score += 65;
+    if (/\b(ava|evan|allison|stephanie|jamie|serena|daniel|nicky|aaron|meijia)\b/.test(name)) score += 50;
+    if (name.includes('natural') || name.includes('neural') || name.includes('google')) score += 40;
+    if (uri.includes('compact') || uri.includes('eloquence') || name.includes('compact')) score -= 40;
+    if (name.includes('samantha') && !name.includes('enhanced') && !name.includes('premium')) score -= 15;
+    if (v.localService) score += 5;
+    return score;
+  }
+
+  function pickBestVoice(lang) {
+    const voices = loadVoices();
+    if (!voices.length) return null;
+
+    if (lang.toLowerCase().startsWith('en') && state.settings.enVoiceURI && state.settings.enVoiceURI !== 'auto') {
+      const exact = voices.find((v) => v.voiceURI === state.settings.enVoiceURI || v.name === state.settings.enVoiceURI);
+      if (exact) return exact;
+    }
+
+    let best = null;
+    let bestScore = -999;
+    for (const v of voices) {
+      const sc = scoreVoice(v, lang);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = v;
+      }
+    }
+    return bestScore > -999 ? best : null;
+  }
+
+  function getEnglishVoices() {
+    const voices = loadVoices();
+    return voices
+      .filter((v) => (v.lang || '').toLowerCase().startsWith('en'))
+      .sort((a, b) => scoreVoice(b, state.settings.accent === 'UK' ? 'en-GB' : 'en-US') - scoreVoice(a, state.settings.accent === 'UK' ? 'en-GB' : 'en-US'));
+  }
+
   function speakTTS(text, lang = 'en-US', rate = 1.0) {
     return new Promise((resolve) => {
       if (!('speechSynthesis' in window) || !text) {
@@ -282,7 +350,13 @@
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang;
+        const voice = pickBestVoice(lang);
+        if (voice) {
+          u.voice = voice;
+          u.lang = voice.lang || lang;
+        } else {
+          u.lang = lang;
+        }
         u.rate = rate;
         let settled = false;
         const done = () => {
@@ -968,6 +1042,17 @@
 
   function openSettingsSheet() {
     const st = state.settings;
+    const enVoices = getEnglishVoices();
+    const activeAuto = pickBestVoice(st.accent === 'UK' ? 'en-GB' : 'en-US');
+    const autoLabel = activeAuto ? `自動最佳（目前：${activeAuto.name}）` : '自動最佳（優先 Zoe / Premium）';
+    const voiceOptions = [
+      `<option value="auto" ${(!st.enVoiceURI || st.enVoiceURI === 'auto') ? 'selected' : ''}>${escapeHtml(autoLabel)}</option>`,
+      ...enVoices.slice(0, 40).map((v) => {
+        const selected = st.enVoiceURI === v.voiceURI ? 'selected' : '';
+        return `<option value="${escapeHtml(v.voiceURI)}" ${selected}>${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`;
+      })
+    ].join('');
+
     openSheet(`
       <div class="sheet-title">設定與資料備份（${APP_VERSION}）</div>
       <div class="sheet-sub">學習進度儲存在手機本地，支援離線使用</div>
@@ -976,6 +1061,15 @@
           <span>預設發音口音</span>
           <strong class="c-blue">${st.accent === 'UK' ? 'UK 英音' : 'US 美音'}</strong>
         </button>
+        <div class="sheet-action-btn" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span>🗣 例句朗誦人聲（推薦 iOS Zoe）</span>
+            <button id="set-preview-voice-btn" class="audio-pill" style="padding:4px 10px;">🔊 試聽</button>
+          </div>
+          <select id="set-voice-select" class="full-select" style="padding:9px 10px;font-size:13px;">
+            ${voiceOptions}
+          </select>
+        </div>
         <button class="sheet-action-btn" id="set-theme-btn">
           <span>介面外觀</span>
           <strong class="c-blue">${st.theme === 'dark' ? '深色模式' : '淺色儀表板'}</strong>
@@ -2070,6 +2164,14 @@
     });
 
     // Bottom sheet backdrop & delegated actions
+    document.getElementById('sheet-backdrop').addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'set-voice-select') {
+        state.settings.enVoiceURI = e.target.value;
+        saveState();
+        const chosen = pickBestVoice(state.settings.accent === 'UK' ? 'en-GB' : 'en-US');
+        showToast(chosen ? `已切換語音：${chosen.name}` : '已切換例句語音');
+      }
+    });
     document.getElementById('sheet-backdrop').addEventListener('click', (e) => {
       if (e.target.id === 'sheet-backdrop') { closeSheet(); return; }
 
@@ -2162,6 +2264,11 @@
         state.settings.accent = state.settings.accent === 'US' ? 'UK' : 'US';
         saveState();
         openSettingsSheet();
+        return;
+      }
+      if (e.target.closest('#set-preview-voice-btn')) {
+        const lang = state.settings.accent === 'UK' ? 'en-GB' : 'en-US';
+        speakTTS('Migratory seabirds often nest on remote rocky islets to avoid land predators.', lang, state.settings.exampleRate || 0.95);
         return;
       }
       if (e.target.closest('#set-theme-btn')) {

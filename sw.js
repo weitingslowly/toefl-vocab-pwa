@@ -1,11 +1,11 @@
-const CACHE_NAME = 'toefl-vocab-pwa-v5';
+const CACHE_NAME = 'toefl-vocab-pwa-v6';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=5',
-  './app.js?v=5',
+  './styles.css?v=6',
+  './app.js?v=6',
   './manifest.json',
-  './data/vocab.json?v=5',
+  './data/vocab.json?v=6',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'

@@ -6,6 +6,7 @@
 (() => {
   'use strict';
 
+  const APP_VERSION = 'v5';
   const STORAGE_KEY = 'toefl_kmf_pwa_state_v1';
   const DAY_MS = 86400000;
 
@@ -968,8 +969,8 @@
   function openSettingsSheet() {
     const st = state.settings;
     openSheet(`
-      <div class="sheet-title">設定與資料備份</div>
-      <div class="sheet-sub">學習進度會自動儲存在手機本地，支援離線使用</div>
+      <div class="sheet-title">設定與資料備份（${APP_VERSION}）</div>
+      <div class="sheet-sub">學習進度儲存在手機本地，支援離線使用</div>
       <div class="sheet-actions">
         <button class="sheet-action-btn" id="set-accent-btn">
           <span>預設發音口音</span>
@@ -982,6 +983,10 @@
         <button class="sheet-action-btn" id="set-autoplay-btn">
           <span>題目出現時自動播發音</span>
           <strong class="c-blue">${st.autoPlayAudio ? '開啟' : '關閉'}</strong>
+        </button>
+        <button class="sheet-action-btn" id="set-force-update-btn">
+          <span>🔄 檢查並強制更新版本（保留學習紀錄）</span>
+          <strong class="c-blue">更新</strong>
         </button>
         <button class="sheet-action-btn" id="set-export-btn">
           <span>📤 匯出學習進度（JSON 備份）</span>
@@ -2172,6 +2177,16 @@
         openSettingsSheet();
         return;
       }
+      if (e.target.closest('#set-force-update-btn')) {
+        showToast('正在清除舊快取並重新載入最新版...');
+        Promise.resolve()
+          .then(() => ('caches' in window ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : null))
+          .then(() => ('serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : null))
+          .finally(() => {
+            location.replace(`./index.html?reload=${Date.now()}`);
+          });
+        return;
+      }
       if (e.target.closest('#set-export-btn')) {
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2233,7 +2248,7 @@
   async function init() {
     applyTheme();
     try {
-      const resp = await fetch('./data/vocab.json');
+      const resp = await fetch(`./data/vocab.json?v=${APP_VERSION}`, { cache: 'no-cache' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       DATA = await resp.json();
       for (const w of DATA.words) WORDS_BY_ID.set(w.id, w);
@@ -2247,9 +2262,18 @@
       document.getElementById('main-views').classList.remove('hidden');
       document.getElementById('tab-bar').classList.remove('hidden');
 
-      // Register Service Worker for offline PWA
+      // Register Service Worker for offline PWA + auto-reload on new version
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!reloaded) {
+            reloaded = true;
+            location.reload();
+          }
+        });
+        navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`).then((reg) => {
+          reg.update().catch(() => {});
+        }).catch(() => {});
       }
     } catch (err) {
       document.querySelector('.loading-sub').textContent = `載入失敗：${err.message}`;

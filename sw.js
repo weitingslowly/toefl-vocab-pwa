@@ -1,11 +1,11 @@
-const CACHE_NAME = 'toefl-vocab-pwa-v4';
+const CACHE_NAME = 'toefl-vocab-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=5',
+  './app.js?v=5',
   './manifest.json',
-  './data/vocab.json',
+  './data/vocab.json?v=5',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'
@@ -13,7 +13,15 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        ASSETS.map((url) =>
+          fetch(url, { cache: 'no-cache' })
+            .then((resp) => (resp.ok ? cache.put(url, resp) : null))
+            .catch(() => null)
+        )
+      )
+    ).then(() => self.skipWaiting())
   );
 });
 
@@ -29,10 +37,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  // Same-origin app shell & data: Network-first so updates apply immediately, fallback to cache offline
+  // Same-origin app shell & data: Always bypass browser HTTP cache when online; fallback to cache offline
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .then((resp) => {
           if (resp && resp.status === 200) {
             const copy = resp.clone();
@@ -40,7 +48,7 @@ self.addEventListener('fetch', (event) => {
           }
           return resp;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
     return;
   }

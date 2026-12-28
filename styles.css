@@ -901,6 +901,7 @@ button {
 .audio-pill-row {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
@@ -908,14 +909,52 @@ button {
   background: var(--surface-alt);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 7px 14px;
+  padding: 7px 13px;
   font-size: 12.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .audio-pill:active { background: var(--primary-soft); border-color: var(--primary); }
+.audio-pill.is-speaking {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+}
+
+/* Optional in-question English context preview (no Chinese spoiler) */
+.quiz-context-box {
+  margin-top: 14px;
+  text-align: left;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.quiz-context-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--primary-text);
+  margin-bottom: 6px;
+}
+.quiz-context-en {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+  font-weight: 500;
+}
+.quiz-context-en b {
+  color: var(--primary-text);
+  background: var(--primary-soft);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-weight: 800;
+}
 
 .options-list {
   display: flex;
@@ -965,37 +1004,175 @@ button {
 .option-btn.wrong .opt-letter { background: var(--red); color: #fff; }
 .option-btn.dimmed { opacity: 0.55; }
 
-/* Post-answer feedback card */
+/* Post-answer feedback card (upgraded for comfortable reading + example read-aloud) */
 .feedback-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 14px;
+  border-radius: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+  box-shadow: var(--shadow-sm);
 }
 .feedback-head {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.feedback-word-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.feedback-word-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feedback-word {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.feedback-ipa {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-family: ui-monospace, Menlo, monospace;
+}
+.feedback-def {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--text);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.feedback-ex-header {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  font-size: 13px;
+  margin-bottom: -4px;
+}
+.feedback-ex-title {
+  font-size: 12px;
   font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+.rate-chip {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.rate-chip:active { border-color: var(--primary); color: var(--primary); }
+
+.examples-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .example-block {
   background: var(--surface-alt);
-  border-left: 3px solid var(--primary);
-  border-radius: 0 10px 10px 0;
-  padding: 10px 12px;
-  font-size: 13.5px;
-  line-height: 1.5;
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--primary);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.example-block-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.example-index {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--primary-text);
+  letter-spacing: 0.03em;
+}
+.example-en {
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--text);
+  font-weight: 500;
+}
+.example-en b {
+  color: var(--primary-text);
+  background: var(--primary-soft);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-weight: 800;
 }
 .example-block .ex-zh {
-  color: var(--text-muted);
-  font-size: 12.5px;
-  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
 }
-.example-block b { color: var(--primary-text); }
+.ex-read-btn {
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--primary-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ex-read-btn:active { background: var(--primary-soft); border-color: var(--primary); }
+.ex-read-btn.is-speaking {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+}
+
+/* Etymology & Word Parts Box */
+.etymology-box {
+  background: var(--amber-soft);
+  border: 1px solid rgba(217, 119, 6, 0.24);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.etymology-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--amber);
+  letter-spacing: 0.02em;
+}
+.etymology-text {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+  font-weight: 500;
+}
+.fix-note-pill {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
 
 /* Mode 4A: Listening Quiz */
 .listen-hero {

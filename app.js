@@ -37,6 +37,7 @@
   const audioEl = new Audio();
   audioEl.preload = 'auto';
   let audioRunId = 0;
+  let speakingExampleKey = null;
   let playlistTimer = null;
   let wakeLock = null;
 
@@ -49,6 +50,7 @@
         accent: 'US',         // 'US' | 'UK'
         theme: 'light',       // 'light' | 'dark'
         autoPlayAudio: true,
+        exampleRate: 0.95,    // 0.8 (慢速) | 0.95 (標準)
         playlistRate: 1.0,
         playlistPauseSec: 2.2,
         playlistSpeakZh: true,
@@ -219,8 +221,17 @@
   }
 
   // ---------- Audio Engine (KMF MP3 + iOS SpeechSynthesis Fallback) ----------
+  function clearSpeakingButtons() {
+    speakingExampleKey = null;
+    document.querySelectorAll('.is-speaking').forEach((btn) => {
+      btn.classList.remove('is-speaking');
+      if (btn.dataset.idleLabel) btn.textContent = btn.dataset.idleLabel;
+    });
+  }
+
   function stopAllAudio() {
     audioRunId += 1;
+    clearSpeakingButtons();
     clearTimeout(playlistTimer);
     playlistTimer = null;
     try {
@@ -230,6 +241,35 @@
     if ('speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch {}
     }
+  }
+
+  function cleanExampleForSpeech(str) {
+    return stripMdBold(str)
+      .replace(/\s*\(=[^)]*\)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function toggleExampleSpeech(rawEn, key, btnEl) {
+    if (speakingExampleKey === key) {
+      stopAllAudio();
+      return;
+    }
+    stopAllAudio();
+    const myRun = ++audioRunId;
+    speakingExampleKey = key;
+    if (btnEl) {
+      if (!btnEl.dataset.idleLabel) btnEl.dataset.idleLabel = btnEl.textContent;
+      btnEl.classList.add('is-speaking');
+      btnEl.textContent = '⏹ 停止';
+    }
+    const lang = state.settings.accent === 'UK' ? 'en-GB' : 'en-US';
+    const rate = state.settings.exampleRate || 0.95;
+    speakTTS(cleanExampleForSpeech(rawEn), lang, rate).then(() => {
+      if (myRun === audioRunId && speakingExampleKey === key) {
+        clearSpeakingButtons();
+      }
+    });
   }
 
   function speakTTS(text, lang = 'en-US', rate = 1.0) {
@@ -509,35 +549,94 @@
     return shuffle(DATA.words);
   }
 
-  function pickDistractors(targetWord, count = 3) {
-    // Prefer same category for authentic TOEFL challenge
-    const sameCat = DATA.words.filter(
-      (w) => w.catId === targetWord.catId && w.word.toLowerCase() !== targetWord.word.toLowerCase()
-    );
-    const chosen = [];
-    const usedDefs = new Set([targetWord.def]);
-    const usedWords = new Set([targetWord.word.toLowerCase()]);
+  const ZH_STOP = new Set([
+    '的','地','得','了','和','與','或','之','於','被','使','將','把','有','無','不','非',
+    '為','在','對','某','人','事','物','者','性','化','等','指','尤','常','可','能','以',
+    '一','個','種','類','狀','面','部','上','下','中','內','外','用','作','成','出','入'
+  ]);
 
-    for (const candidate of shuffle(sameCat)) {
-      if (chosen.length >= count) break;
-      if (!usedDefs.has(candidate.def) && !usedWords.has(candidate.word.toLowerCase())) {
-        usedDefs.add(candidate.def);
-        usedWords.add(candidate.word.toLowerCase());
-        chosen.push(candidate);
+  function extractZhBigrams(defStr) {
+    const cleaned = String(defStr || '')
+      .replace(/（[^）]*）|\([^)]*\)/g, ' ')
+      .replace(/[a-zA-Z0-9./]+/g, ' ');
+    const runs = cleaned.match(/[\u4e00-\u9fff]+/g) || [];
+    const set = new Set();
+    for (const r of runs) {
+      if (r.length === 1 && !ZH_STOP.has(r)) {
+        set.add(r);
       }
-    }
-
-    if (chosen.length < count) {
-      for (const candidate of shuffle(DATA.words)) {
-        if (chosen.length >= count) break;
-        if (!usedDefs.has(candidate.def) && !usedWords.has(candidate.word.toLowerCase())) {
-          usedDefs.add(candidate.def);
-          usedWords.add(candidate.word.toLowerCase());
-          chosen.push(candidate);
+      for (let i = 0; i < r.length - 1; i++) {
+        const bg = r.slice(i, i + 2);
+        if (!ZH_STOP.has(bg[0]) || !ZH_STOP.has(bg[1])) {
+          set.add(bg);
         }
       }
     }
+    return set;
+  }
+
+  function hasMeaningCollision(wA, wB) {
+    if (wA.word.toLowerCase() === wB.word.toLowerCase()) return true;
+    if (wA.def === wB.def) return true;
+    if (wA.synGroup && wB.synGroup && wA.synGroup === wB.synGroup) return true;
+    const bgA = wA._zhBigrams || (wA._zhBigrams = extractZhBigrams(wA.def));
+    const bgB = wB._zhBigrams || (wB._zhBigrams = extractZhBigrams(wB.def));
+    for (const bg of bgA) {
+      if (bg.length >= 2 && bgB.has(bg)) return true;
+    }
+    return false;
+  }
+
+  function pickDistractors(targetWord, count = 3) {
+    const selected = [targetWord];
+    const chosen = [];
+
+    const canAdd = (cand, strict = true) => {
+      for (const existing of selected) {
+        if (strict) {
+          if (hasMeaningCollision(existing, cand)) return false;
+        } else {
+          if (existing.word.toLowerCase() === cand.word.toLowerCase()) return false;
+          if (existing.def === cand.def) return false;
+          if (existing.synGroup && cand.synGroup && existing.synGroup === cand.synGroup) return false;
+        }
+      }
+      return true;
+    };
+
+    const sameCat = DATA.words.filter((w) => w.catId === targetWord.catId);
+    for (const cand of shuffle(sameCat)) {
+      if (chosen.length >= count) break;
+      if (canAdd(cand, true)) { selected.push(cand); chosen.push(cand); }
+    }
+    if (chosen.length < count) {
+      for (const cand of shuffle(DATA.words)) {
+        if (chosen.length >= count) break;
+        if (canAdd(cand, true)) { selected.push(cand); chosen.push(cand); }
+      }
+    }
+    if (chosen.length < count) {
+      for (const cand of shuffle(DATA.words)) {
+        if (chosen.length >= count) break;
+        if (canAdd(cand, false)) { selected.push(cand); chosen.push(cand); }
+      }
+    }
     return chosen;
+  }
+
+  function renderEtymologyHtml(w) {
+    const parts = [];
+    if (w.etymology) {
+      parts.push(`
+        <div class="etymology-box">
+          <div class="etymology-title">🧩 字根字源記憶</div>
+          <div class="etymology-text">${escapeHtml(w.etymology)}</div>
+        </div>`);
+    }
+    if (w.fixNote && (w.fixType === 'word_typo' || w.fixType === 'category_mismatch')) {
+      parts.push(`<div class="fix-note-pill">📝 勘誤註記：${escapeHtml(w.fixNote)}</div>`);
+    }
+    return parts.join('');
   }
 
   // ---------- Render: Dashboard (Style C) ----------
@@ -828,7 +927,11 @@
 
     const exHtml = w.examples.map((ex, i) => `
       <div class="example-block">
-        <div>${i + 1}. ${renderMdBold(ex.en)}</div>
+        <div class="example-block-top">
+          <span class="example-index">例句 ${i + 1}</span>
+          <button class="ex-read-btn" data-detail-ex-audio="${w.id}" data-ex-idx="${i}" data-idle-label="🔊 朗誦">🔊 朗誦</button>
+        </div>
+        <div class="example-en">${renderMdBold(ex.en)}</div>
         <div class="ex-zh">${escapeHtml(ex.zh)}</div>
       </div>`).join('');
 
@@ -846,7 +949,10 @@
         <button class="audio-pill" data-detail-ex-audio="${w.id}">🔈 朗讀例句</button>
       </div>
       <div style="font-size:15.5px;font-weight:800;line-height:1.5;margin-bottom:12px;">${escapeHtml(w.def)}</div>
-      <div style="display:flex;flex-direction:column;gap:8px;">${exHtml}</div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${renderEtymologyHtml(w)}
+        ${exHtml}
+      </div>
       <div class="sheet-actions">
         <button class="sheet-action-btn" data-detail-toggle-wrong="${w.id}">
           <span>${inWrong ? '✓ 已在錯題本（點此移出）' : '＋ 加入錯題本'}</span>
@@ -923,6 +1029,7 @@
       answered: false,
       selectedOptIdx: -1,
       currentOptions: [],
+      quizShowContext: false,
       // Listen quiz state
       listenRevealWord: false,
       listenRate: 1.0,
@@ -1026,6 +1133,7 @@
     const letters = ['A', 'B', 'C', 'D'];
     const isZh2En = session.quizDir === 'zh2en';
 
+    const ex0 = w.examples[0];
     const promptBody = isZh2En
       ? `<div style="font-size:12px;color:var(--text-muted);font-weight:700;margin-bottom:6px;">請選出對應的英文單字</div>
          <div class="quiz-def-prompt">${escapeHtml(w.def)}</div>`
@@ -1035,7 +1143,16 @@
          <div class="audio-pill-row">
            <button class="audio-pill" id="btn-q-audio-us">🔊 US 美音</button>
            <button class="audio-pill" id="btn-q-audio-uk">🔊 UK 英音</button>
-         </div>`;
+           ${ex0 && !session.answered ? `<button class="audio-pill" id="btn-q-context-ex" data-idle-label="🔈 例句朗誦">🔈 例句朗誦</button>` : ''}
+         </div>
+         ${ex0 && !session.answered && session.quizShowContext ? `
+           <div class="quiz-context-box">
+             <div class="quiz-context-label">
+               <span>英文語境例句（作答後顯示中文翻譯）</span>
+               <button class="ex-read-btn" data-read-ex-idx="0" data-idle-label="🔊 朗誦">🔊 朗誦</button>
+             </div>
+             <div class="quiz-context-en">${renderMdBold(ex0.en)}</div>
+           </div>` : ''}`;
 
     const optsHtml = opts.map((opt, idx) => {
       let cls = 'option-btn';
@@ -1070,26 +1187,47 @@
       ${feedbackHtml}
     `;
 
-    if (!session.answered && !isZh2En && state.settings.autoPlayAudio) {
+    if (session.answered) {
+      const fb = stage.querySelector('.feedback-card');
+      if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (!isZh2En && state.settings.autoPlayAudio && !session.quizShowContext) {
       playWordAudio(w);
     }
   }
 
   function renderPostAnswerFeedback(w) {
-    const ex0 = w.examples[0];
+    const rate = state.settings.exampleRate || 0.95;
+    const rateLabel = rate <= 0.85 ? '語速：慢 0.8x' : '語速：標準 0.95x';
+    const exCards = w.examples.map((ex, i) => `
+      <div class="example-block">
+        <div class="example-block-top">
+          <span class="example-index">${w.examples.length > 1 ? `例句 ${i + 1}` : '語境例句'}</span>
+          <button class="ex-read-btn" data-read-ex-idx="${i}" data-idle-label="🔊 朗誦">🔊 朗誦</button>
+        </div>
+        <div class="example-en">${renderMdBold(ex.en)}</div>
+        <div class="ex-zh">${escapeHtml(ex.zh)}</div>
+      </div>`).join('');
+
     return `
       <div class="feedback-card">
         <div class="feedback-head">
-          <span>${escapeHtml(w.word)} <span style="font-weight:600;color:var(--text-muted);">${escapeHtml(w.phonetic)}</span></span>
-          <button class="audio-pill" id="btn-fb-audio" style="padding:4px 10px;">🔊 重播</button>
+          <div class="feedback-word-group">
+            <div class="feedback-word-line">
+              <span class="feedback-word">${escapeHtml(w.word)}</span>
+              <span class="feedback-ipa">${escapeHtml(w.phonetic)}</span>
+            </div>
+          </div>
+          <button class="audio-pill" id="btn-fb-audio" style="padding:5px 11px;">🔊 單字</button>
         </div>
-        <div style="font-size:13.5px;font-weight:700;">${escapeHtml(w.def)}</div>
-        ${ex0 ? `
-          <div class="example-block">
-            <div>${renderMdBold(ex0.en)}</div>
-            <div class="ex-zh">${escapeHtml(ex0.zh)}</div>
-          </div>` : ''}
-        <button id="btn-study-next" class="primary-cta" style="padding:12px;">
+        <div class="feedback-def">${escapeHtml(w.def)}</div>
+        ${renderEtymologyHtml(w)}
+        ${w.examples.length ? `
+          <div class="feedback-ex-header">
+            <span class="feedback-ex-title">例句朗誦（${w.examples.length} 句）</span>
+            <button id="btn-ex-rate" class="rate-chip">${rateLabel}</button>
+          </div>
+          <div class="examples-stack">${exCards}</div>` : ''}
+        <button id="btn-study-next" class="primary-cta" style="padding:13px;">
           ${session.index + 1 >= session.items.length ? '查看本次結算 →' : '下一題 →'}
         </button>
       </div>`;
@@ -1420,6 +1558,7 @@
           ${target.toLowerCase() !== w.word.toLowerCase()
             ? `<div style="font-size:12.5px;color:var(--text-muted);">原形單字：<strong>${escapeHtml(w.word)}</strong>（例句詞形：<strong>${escapeHtml(target)}</strong>）</div>`
             : ''}
+          ${renderEtymologyHtml(w)}
           ${!cd.hasSentenceBlank && cd.cleanEn
             ? `<div class="example-block"><div>${escapeHtml(cd.cleanEn)}</div><div class="ex-zh">${escapeHtml(cd.zh)}</div></div>`
             : ''}
@@ -1504,6 +1643,7 @@
     session.answered = false;
     session.selectedOptIdx = -1;
     session.currentOptions = [];
+    session.quizShowContext = false;
     session.listenRevealWord = false;
     session.clozeData = null;
     session.clozeInput = '';
@@ -1761,6 +1901,37 @@
       }
       if (e.target.closest('#btn-q-audio-us')) { playWordAudio(w, 'US'); return; }
       if (e.target.closest('#btn-q-audio-uk')) { playWordAudio(w, 'UK'); return; }
+      const ctxExBtn = e.target.closest('#btn-q-context-ex');
+      if (ctxExBtn && w.examples[0]) {
+        if (!session.quizShowContext) {
+          session.quizShowContext = true;
+          renderStudyFrame();
+          const readBtn = document.querySelector('.quiz-context-box [data-read-ex-idx="0"]');
+          toggleExampleSpeech(w.examples[0].en, `ctx_${w.id}_0`, readBtn);
+        } else {
+          const readBtn = document.querySelector('.quiz-context-box [data-read-ex-idx="0"]');
+          toggleExampleSpeech(w.examples[0].en, `ctx_${w.id}_0`, readBtn);
+        }
+        return;
+      }
+      const readExBtn = e.target.closest('[data-read-ex-idx]');
+      if (readExBtn) {
+        const idx = Number(readExBtn.dataset.readExIdx);
+        const ex = w.examples[idx];
+        if (ex) {
+          const key = `${session.answered ? 'fb' : 'ctx'}_${w.id}_${idx}`;
+          toggleExampleSpeech(ex.en, key, readExBtn);
+        }
+        return;
+      }
+      if (e.target.closest('#btn-ex-rate')) {
+        state.settings.exampleRate = (state.settings.exampleRate || 0.95) <= 0.85 ? 0.95 : 0.8;
+        saveState();
+        const rateBtn = document.getElementById('btn-ex-rate');
+        if (rateBtn) rateBtn.textContent = state.settings.exampleRate <= 0.85 ? '語速：慢 0.8x' : '語速：標準 0.95x';
+        showToast(state.settings.exampleRate <= 0.85 ? '例句朗誦：慢速 0.8x' : '例句朗誦：標準 0.95x');
+        return;
+      }
       if (e.target.closest('#btn-fb-audio')) { playWordAudio(w); return; }
       if (e.target.closest('#btn-study-next')) { advanceStudyItem(); return; }
 
@@ -1947,8 +2118,9 @@
       const dExAudio = e.target.closest('[data-detail-ex-audio]');
       if (dExAudio) {
         const w = WORDS_BY_ID.get(dExAudio.dataset.detailExAudio);
-        if (w && w.examples[0]) {
-          speakTTS(stripMdBold(w.examples[0].en), state.settings.accent === 'UK' ? 'en-GB' : 'en-US', 0.95);
+        const idx = Number(dExAudio.dataset.exIdx || 0);
+        if (w && w.examples[idx]) {
+          toggleExampleSpeech(w.examples[idx].en, `detail_${w.id}_${idx}`, dExAudio);
         }
         return;
       }

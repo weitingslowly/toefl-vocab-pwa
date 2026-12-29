@@ -13,25 +13,27 @@
 
 ---
 
-## 🗣 啟用 iPhone 自然例句朗誦人聲（推薦下載 Zoe）
+## 🗣 啟用 iPhone 自然例句朗誦人聲（推薦下載 Enhanced 版本）
 
-單字發音預設使用真人錄製的 `.mp3`；**例句朗誦**則呼叫 iPhone 內建語音引擎（Web Speech API）。若未下載系統進階語音，iOS 預設會使用較平淡的基礎機械音。建議先在手機手動下載免費的 Apple **Premium / Enhanced** 人聲（推薦 **`Zoe (Premium)`**）：
+單字發音預設使用真人錄製的 `.mp3`；**例句朗誦**則呼叫 iPhone 內建語音引擎（Web Speech API）。
+
+> ⚠️ **iOS Safari 已知限制提醒**：Apple 的 **Premium（超擬真）** 語音在手機 Safari 網頁沙盒中，因 iOS WebKit 音訊取樣率衝突，容易出現破音或失真。請優先下載 **Enhanced（進階）** 版本（例如 **`Zoe (Enhanced)`**、**`Ava (Enhanced)`** 或 **`Samantha (Enhanced)`**），音質自然且穩定！
 
 ### English iOS 設定路徑
 1. **Settings** → **Accessibility**
 2. **Spoken Content** *(iOS 18+ may appear as **Read & Speak**)*
 3. **Voices** → **English** → **English (US)**
-4. 點選 **Zoe**（或 **Ava**）→ 下載 **`Zoe (Premium)`**（免費，約 200 MB）
-   - 若偏好英式發音，可至 **English (UK)** 下載 **`Daniel (Enhanced)`** 或 **`Jamie (Premium)`**
+4. 點選 **Zoe** / **Ava** / **Samantha** → 下載 **`Enhanced`** 版本（不要選 `Premium`）
+   - 若偏好英式發音，可至 **English (UK)** 下載 **`Daniel (Enhanced)`** 或 **`Stephanie (Enhanced)`**
 
 ### 繁體中文 iOS 設定路徑
 1. **設定** → **輔助使用** → **朗讀內容**
 2. **聲音** → **英文** → **英文（美國）**
-3. 點選 **Zoe**（或 **Ava**）→ 下載 **`Zoe（超擬真／進階）`**
+3. 點選 **Zoe** / **Ava** / **Samantha** → 下載 **`進階（Enhanced）`** 版本
 
 ### 在 App 內確認與試聽
-- 下載完成後，本 App 預設會**自動優先選用 `Zoe (Premium)` / `Premium` / `Enhanced` 語音**。
-- 也可以點 App 右上角 **⚙ 設定 → 🗣 例句朗誦人聲** 手動切換指定人聲，並點右側 **「🔊 試聽」** 立即確認效果。
+- 本 App 預設會**自動優先選用穩定的 `Enhanced` 人聲**，並自動過濾 iOS 音效／惡搞語音與會破音的 `Premium` 語音。
+- 也可以點 App 右上角 **⚙ 設定 → 🗣 例句朗誦人聲** 手動切換，或改選「iOS 系統安全預設」，點右側 **「🔊 試聽」** 立即確認。
 
 ---
 

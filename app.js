@@ -6,9 +6,11 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v6';
+  const APP_VERSION = 'v7';
   const STORAGE_KEY = 'toefl_kmf_pwa_state_v1';
   const DAY_MS = 86400000;
+  const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   // ---------- Global State ----------
   let DATA = null; // { categories, words, totalWords, ... }
@@ -38,7 +40,9 @@
   const audioEl = new Audio();
   audioEl.preload = 'auto';
   let audioRunId = 0;
+  let lastMp3Time = 0;
   let speakingExampleKey = null;
+  let ttsCooldownTimer = null;
   let playlistTimer = null;
   let wakeLock = null;
 
@@ -51,8 +55,8 @@
         accent: 'US',         // 'US' | 'UK'
         theme: 'light',       // 'light' | 'dark'
         autoPlayAudio: true,
-        exampleRate: 0.95,    // 0.8 (慢速) | 0.95 (標準)
-        enVoiceURI: 'auto',   // 'auto' or specific SpeechSynthesisVoice.voiceURI
+        exampleRate: 1.0,     // 1.0 (標準，避免 iOS WebKit 非 1.0 破音) | 0.85 (慢速)
+        enVoiceURI: 'auto',   // 'auto' | 'system' | specific SpeechSynthesisVoice.voiceURI
         playlistRate: 1.0,
         playlistPauseSec: 2.2,
         playlistSpeakZh: true,
@@ -236,12 +240,19 @@
     clearSpeakingButtons();
     clearTimeout(playlistTimer);
     playlistTimer = null;
+    clearTimeout(ttsCooldownTimer);
+    ttsCooldownTimer = null;
     try {
+      if (!audioEl.paused) lastMp3Time = Date.now();
       audioEl.pause();
       audioEl.currentTime = 0;
     } catch {}
     if ('speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch {}
+      try {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {}
     }
   }
 
@@ -266,12 +277,28 @@
       btnEl.textContent = '⏹ 停止';
     }
     const lang = state.settings.accent === 'UK' ? 'en-GB' : 'en-US';
-    const rate = state.settings.exampleRate || 0.95;
+    const rawRate = state.settings.exampleRate || 1.0;
+    const rate = rawRate === 0.95 ? 1.0 : rawRate;
     speakTTS(cleanExampleForSpeech(rawEn), lang, rate).then(() => {
       if (myRun === audioRunId && speakingExampleKey === key) {
         clearSpeakingButtons();
       }
     });
+  }
+
+  // Block iOS novelty/robot/effect voices (Zarvox, Bahh, Trinoids, Eloquence, etc.)
+  const BAD_VOICE_RE = /\b(zarvox|bahh|bells|boing|bubbles|cellos|bad news|good news|jester|organ|superstar|trinoids|whisper|wobble|albert|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|kathy|ralph|fred|junior)\b|eloquence|speech\.synthesis\.voice\.(zarvox|bahh|bells|boing|bubbles|cellos|trinoids|whisper|hysterical|deranged)/i;
+
+  function isBadVoice(v) {
+    return BAD_VOICE_RE.test(`${v.name || ''} ${v.voiceURI || ''}`);
+  }
+
+  function isPremiumVoice(v) {
+    return /premium/i.test(`${v.name || ''} ${v.voiceURI || ''}`);
+  }
+
+  function isEnhancedVoice(v) {
+    return /enhanced/i.test(`${v.name || ''} ${v.voiceURI || ''}`);
   }
 
   let cachedVoices = [];
@@ -291,6 +318,7 @@
   }
 
   function scoreVoice(v, targetLang) {
+    if (isBadVoice(v)) return -999;
     const name = (v.name || '').toLowerCase();
     const uri = (v.voiceURI || '').toLowerCase();
     const lang = (v.lang || '').toLowerCase().replace('_', '-');
@@ -301,14 +329,21 @@
     else if (lang.startsWith(tgt.split('-')[0])) score += 10;
     else return -999;
 
-    if (name.includes('premium') || uri.includes('premium')) score += 120;
-    if (name.includes('enhanced') || uri.includes('enhanced')) score += 85;
-    if (name.includes('siri') || uri.includes('siri')) score += 75;
-    if (/\bzoe\b/.test(name) || uri.includes('.zoe')) score += 65;
-    if (/\b(ava|evan|allison|stephanie|jamie|serena|daniel|nicky|aaron|meijia)\b/.test(name)) score += 50;
+    // On iOS Safari/WebKit, Apple's "Premium" neural voices have a known WebKit
+    // audio-buffer tearing/screeching bug; prefer stable "Enhanced" voices first!
+    if (IS_IOS) {
+      if (isEnhancedVoice(v)) score += 120;
+      else if (isPremiumVoice(v)) score -= 80; // Avoid auto-picking glitchy Premium on iOS
+      if (name.includes('siri') || uri.includes('siri')) score -= 30;
+    } else {
+      if (isPremiumVoice(v)) score += 120;
+      if (isEnhancedVoice(v)) score += 85;
+      if (name.includes('siri') || uri.includes('siri')) score += 75;
+    }
+
+    if (/\b(zoe|ava|evan|allison|stephanie|jamie|serena|daniel|nicky|aaron|samantha|meijia)\b/.test(name)) score += 50;
     if (name.includes('natural') || name.includes('neural') || name.includes('google')) score += 40;
-    if (uri.includes('compact') || uri.includes('eloquence') || name.includes('compact')) score -= 40;
-    if (name.includes('samantha') && !name.includes('enhanced') && !name.includes('premium')) score -= 15;
+    if (uri.includes('compact') || name.includes('compact')) score -= 10;
     if (v.localService) score += 5;
     return score;
   }
@@ -317,9 +352,12 @@
     const voices = loadVoices();
     if (!voices.length) return null;
 
-    if (lang.toLowerCase().startsWith('en') && state.settings.enVoiceURI && state.settings.enVoiceURI !== 'auto') {
-      const exact = voices.find((v) => v.voiceURI === state.settings.enVoiceURI || v.name === state.settings.enVoiceURI);
-      if (exact) return exact;
+    if (lang.toLowerCase().startsWith('en')) {
+      if (state.settings.enVoiceURI === 'system') return null;
+      if (state.settings.enVoiceURI && state.settings.enVoiceURI !== 'auto') {
+        const exact = voices.find((v) => v.voiceURI === state.settings.enVoiceURI || v.name === state.settings.enVoiceURI);
+        if (exact) return exact;
+      }
     }
 
     let best = null;
@@ -331,13 +369,15 @@
         best = v;
       }
     }
+    // On iOS, if only a penalized Premium voice exists, fall back to safe system default (null)
+    if (IS_IOS && best && isPremiumVoice(best)) return null;
     return bestScore > -999 ? best : null;
   }
 
   function getEnglishVoices() {
     const voices = loadVoices();
     return voices
-      .filter((v) => (v.lang || '').toLowerCase().startsWith('en'))
+      .filter((v) => (v.lang || '').toLowerCase().startsWith('en') && !isBadVoice(v))
       .sort((a, b) => scoreVoice(b, state.settings.accent === 'UK' ? 'en-GB' : 'en-US') - scoreVoice(a, state.settings.accent === 'UK' ? 'en-GB' : 'en-US'));
   }
 
@@ -347,32 +387,53 @@
         resolve();
         return;
       }
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        const voice = pickBestVoice(lang);
-        if (voice) {
-          u.voice = voice;
-          u.lang = voice.lang || lang;
-        } else {
-          u.lang = lang;
+      const myRun = audioRunId;
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
         }
-        u.rate = rate;
-        let settled = false;
-        const done = () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        };
-        u.onend = done;
-        u.onerror = done;
-        window.speechSynthesis.speak(u);
-        // Safety timeout in case iOS Safari misses onend
-        setTimeout(done, Math.max(2500, Math.min(12000, text.length * 160)));
-      } catch {
-        resolve();
+      };
+
+      // Give iOS WebKit AudioSession clean breathing room after MP3 playback or cancel()
+      const sinceMp3 = Date.now() - lastMp3Time;
+      const needCancel = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+      if (needCancel) {
+        try { window.speechSynthesis.cancel(); } catch {}
       }
+      const delayMs = IS_IOS
+        ? (sinceMp3 < 600 ? 320 : (needCancel ? 120 : 40))
+        : (needCancel ? 40 : 0);
+
+      ttsCooldownTimer = setTimeout(() => {
+        if (myRun !== audioRunId) { done(); return; }
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          const voice = pickBestVoice(lang);
+          if (voice) {
+            u.voice = voice;
+            u.lang = voice.lang || lang;
+          } else {
+            u.lang = lang;
+          }
+          // On iOS neural/enhanced/premium voices, non-1.0 rates can trigger buffer distortion;
+          // force clean 1.0 pitch & volume, and clamp Premium voices strictly to rate = 1.0
+          u.pitch = 1.0;
+          u.volume = 1.0;
+          if (IS_IOS && voice && isPremiumVoice(voice)) {
+            u.rate = 1.0;
+          } else {
+            u.rate = Math.max(0.75, Math.min(1.25, rate || 1.0));
+          }
+          u.onend = done;
+          u.onerror = done;
+          window.speechSynthesis.speak(u);
+          setTimeout(done, Math.max(3000, Math.min(14000, text.length * 170)));
+        } catch {
+          done();
+        }
+      }, delayMs);
     });
   }
 
@@ -409,7 +470,8 @@
       audioEl.pause();
       audioEl.src = primaryUrl;
       audioEl.playbackRate = rate;
-      audioEl.onended = () => { cleanup(); finish(); };
+      lastMp3Time = Date.now();
+      audioEl.onended = () => { lastMp3Time = Date.now(); cleanup(); finish(); };
       audioEl.onerror = () => { cleanup(); fallbackToTTS(); };
 
       const playPromise = audioEl.play();
@@ -1044,12 +1106,14 @@
     const st = state.settings;
     const enVoices = getEnglishVoices();
     const activeAuto = pickBestVoice(st.accent === 'UK' ? 'en-GB' : 'en-US');
-    const autoLabel = activeAuto ? `自動最佳（目前：${activeAuto.name}）` : '自動最佳（優先 Zoe / Premium）';
+    const autoLabel = activeAuto ? `自動安全最佳（目前：${activeAuto.name}）` : '自動安全最佳（iOS 系統穩定人聲）';
     const voiceOptions = [
       `<option value="auto" ${(!st.enVoiceURI || st.enVoiceURI === 'auto') ? 'selected' : ''}>${escapeHtml(autoLabel)}</option>`,
+      `<option value="system" ${st.enVoiceURI === 'system' ? 'selected' : ''}>iOS 系統安全預設（不指定人聲，絕不破音）</option>`,
       ...enVoices.slice(0, 40).map((v) => {
         const selected = st.enVoiceURI === v.voiceURI ? 'selected' : '';
-        return `<option value="${escapeHtml(v.voiceURI)}" ${selected}>${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`;
+        const warn = (IS_IOS && isPremiumVoice(v)) ? ' ⚠️iOS網頁可能破音' : '';
+        return `<option value="${escapeHtml(v.voiceURI)}" ${selected}>${escapeHtml(v.name)} (${escapeHtml(v.lang)})${warn}</option>`;
       })
     ].join('');
 
@@ -1063,7 +1127,7 @@
         </button>
         <div class="sheet-action-btn" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span>🗣 例句朗誦人聲（推薦 iOS Zoe）</span>
+            <span>🗣 例句朗誦人聲（推薦 Enhanced）</span>
             <button id="set-preview-voice-btn" class="audio-pill" style="padding:4px 10px;">🔊 試聽</button>
           </div>
           <select id="set-voice-select" class="full-select" style="padding:9px 10px;font-size:13px;">
@@ -1295,8 +1359,8 @@
   }
 
   function renderPostAnswerFeedback(w) {
-    const rate = state.settings.exampleRate || 0.95;
-    const rateLabel = rate <= 0.85 ? '語速：慢 0.8x' : '語速：標準 0.95x';
+    const rate = (state.settings.exampleRate === 0.95 ? 1.0 : state.settings.exampleRate) || 1.0;
+    const rateLabel = rate <= 0.88 ? '語速：慢 0.85x' : '語速：標準 1.0x';
     const exCards = w.examples.map((ex, i) => `
       <div class="example-block">
         <div class="example-block-top">
@@ -2024,11 +2088,12 @@
         return;
       }
       if (e.target.closest('#btn-ex-rate')) {
-        state.settings.exampleRate = (state.settings.exampleRate || 0.95) <= 0.85 ? 0.95 : 0.8;
+        const cur = (state.settings.exampleRate === 0.95 ? 1.0 : state.settings.exampleRate) || 1.0;
+        state.settings.exampleRate = cur <= 0.88 ? 1.0 : 0.85;
         saveState();
         const rateBtn = document.getElementById('btn-ex-rate');
-        if (rateBtn) rateBtn.textContent = state.settings.exampleRate <= 0.85 ? '語速：慢 0.8x' : '語速：標準 0.95x';
-        showToast(state.settings.exampleRate <= 0.85 ? '例句朗誦：慢速 0.8x' : '例句朗誦：標準 0.95x');
+        if (rateBtn) rateBtn.textContent = state.settings.exampleRate <= 0.88 ? '語速：慢 0.85x' : '語速：標準 1.0x';
+        showToast(state.settings.exampleRate <= 0.88 ? '例句朗誦：慢速 0.85x' : '例句朗誦：標準 1.0x');
         return;
       }
       if (e.target.closest('#btn-fb-audio')) { playWordAudio(w); return; }
@@ -2268,7 +2333,8 @@
       }
       if (e.target.closest('#set-preview-voice-btn')) {
         const lang = state.settings.accent === 'UK' ? 'en-GB' : 'en-US';
-        speakTTS('Migratory seabirds often nest on remote rocky islets to avoid land predators.', lang, state.settings.exampleRate || 0.95);
+        const r = (state.settings.exampleRate === 0.95 ? 1.0 : state.settings.exampleRate) || 1.0;
+        speakTTS('Migratory seabirds often nest on remote rocky islets to avoid land predators.', lang, r);
         return;
       }
       if (e.target.closest('#set-theme-btn')) {

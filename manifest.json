@@ -1,7 +1,7 @@
 {
   "name": "TOEFL 學科單字儀表板",
   "short_name": "TOEFL單字",
-  "description": "托福 35 學科 1,380 單字高效備考 PWA：記憶曲線儀表板、閱讀四選一、聽力磨耳朵、例句挖空拼字。",
+  "description": "托福 35 學科 1,380 單字高效備考 PWA：記憶曲線儀表板、閱讀四選一、聽力訓練、例句挖空拼字。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -1042,7 +1042,7 @@
           <span>🎧 模式 4A：聽力辨字測驗</span><span class="c-blue">開始 →</span>
         </button>
         <button class="sheet-action-btn" data-sheet-start="playlist" data-cat-id="${cat.id}">
-          <span>📻 模式 4B：磨耳朵自動連播</span><span class="c-blue">播放 →</span>
+          <span>📻 模式 4B：聽力自動連播</span><span class="c-blue">播放 →</span>
         </button>
         <button class="sheet-action-btn" data-sheet-start="cloze" data-cat-id="${cat.id}">
           <span>✍️ 模式 5：例句挖空拼字</span><span class="c-blue">開始 →</span>
@@ -1247,7 +1247,7 @@
     const titles = {
       quiz: session.quizDir === 'zh2en' ? '閱讀四選一（中選英）' : '閱讀四選一（英選中）',
       listen: '聽力辨字測驗',
-      playlist: '磨耳朵自動連播',
+      playlist: '聽力自動連播',
       cloze: '例句挖空拼字'
     };
     document.getElementById('study-mode-title').textContent = titles[session.mode] || '練習中';
